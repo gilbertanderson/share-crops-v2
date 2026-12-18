@@ -84,8 +84,27 @@ export const TRENDING = [
   { listing: LISTINGS[8], offerCount: 4 },
 ];
 
+type MockBackendOptions = {
+  /** Back-compat shorthand for a same-origin 500 from /api. */
+  primaryFails?: boolean;
+  /** Specific same-origin /api failure status, e.g. 404. */
+  primaryStatus?: number;
+  /** Simulate Vite/Vercel returning the SPA shell from a missing /api route. */
+  primaryReturnsHtml?: boolean;
+  /** Simulate the configured Vercel fallback API being unavailable. */
+  fallbackFails?: boolean;
+};
+
 function json(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+}
+
+function html(route: Route) {
+  return route.fulfill({
+    status: 200,
+    contentType: 'text/html',
+    body: '<!doctype html><html><head><title>Share Crops</title></head><body><div id="root"></div></body></html>',
+  });
 }
 
 /** Tiny PNG returned by mocked GET /images/:key (stable URL uploads). */
@@ -148,20 +167,21 @@ async function dispatch(route: Route) {
 }
 
 /**
- * Install backend mocks. By default the primary (Supabase) host serves data.
- * With { primaryFails: true } the primary returns 500 so the app must fail
- * over to the Vercel fallback host (which always serves data here).
+ * Install backend mocks. By default the same-origin API, configured Vercel
+ * fallback, and Supabase Edge backup all serve data.
  */
-export async function mockBackend(page: Page, opts: { primaryFails?: boolean } = {}) {
-  await page.route('**/functions/v1/make-server-dd877831/**', async (route) => {
-    if (opts.primaryFails) return json(route, { error: 'primary down' }, 500);
+export async function mockBackend(page: Page, opts: MockBackendOptions = {}) {
+  await page.route('**/functions/v1/make-server-dd877831/**', dispatch);
+  await page.route('**/fallback.test/api/make-server-dd877831/**', async (route) => {
+    if (opts.fallbackFails) return json(route, { error: 'fallback down' }, 503);
     return dispatch(route);
   });
-  await page.route('**/fallback.test/api/make-server-dd877831/**', dispatch);
   await page.route('**/api/make-server-dd877831/**', async (route) => {
     // Same pattern matches fallback.test — defer to that handler.
     if (route.request().url().includes('fallback.test')) return route.fallback();
-    if (opts.primaryFails) return json(route, { error: 'primary down' }, 500);
+    if (opts.primaryReturnsHtml) return html(route);
+    const failureStatus = opts.primaryStatus ?? (opts.primaryFails ? 500 : 0);
+    if (failureStatus) return json(route, { error: 'primary down' }, failureStatus);
     return dispatch(route);
   });
 }
@@ -172,7 +192,7 @@ export async function mockBackend(page: Page, opts: { primaryFails?: boolean } =
  */
 export async function setupAuthenticatedSession(
   page: Page,
-  opts: { primaryFails?: boolean } = {},
+  opts: MockBackendOptions = {},
 ): Promise<string> {
   await mockBackend(page, opts);
   return signInAsVerifiedUser(page);
@@ -184,7 +204,7 @@ export async function setupAuthenticatedSession(
  */
 export async function setupGoogleAuthenticatedSession(
   page: Page,
-  opts: { primaryFails?: boolean } = {},
+  opts: MockBackendOptions = {},
 ): Promise<string> {
   await mockBackend(page, opts);
   return signInWithGoogleViaEmulator(page);
