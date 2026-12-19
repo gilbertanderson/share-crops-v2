@@ -100,15 +100,17 @@ export function isFirebaseHostingHost(hostname) {
  * - VERCEL_FALLBACK (marketplace): same-origin /api, then Supabase Edge.
  * - NETLIFY_FALLBACK / FIREBASE_HOSTING: remote v2 API, marketplace API, then Supabase Edge.
  */
-export function resolveApiBasesForHost(hostname, envFallback = '') {
-  const vercelFallbackApi = (envFallback || '').replace(/\/$/, '') || VERCEL_FALLBACK_API_BASE;
+export function resolveApiBasesForHost(hostname, envFallback) {
+  const configuredFallbackApi = (envFallback || '').replace(/\/$/, '');
+  const vercelFallbackApi = configuredFallbackApi || VERCEL_FALLBACK_API_BASE;
 
   if (hostname === 'localhost' || hostname === '127.0.0.1') {
+    // Local/dev traffic must not silently fall through to production backends.
     const bases = [SAME_ORIGIN_API_BASE];
-    if (vercelFallbackApi && vercelFallbackApi !== SAME_ORIGIN_API_BASE) {
-      bases.push(vercelFallbackApi);
+    if (configuredFallbackApi && configuredFallbackApi !== SAME_ORIGIN_API_BASE) {
+      bases.push(configuredFallbackApi);
     }
-    return withSupabaseEdgeFailover(bases);
+    return uniqueBases(bases);
   }
 
   if (isNetlifyFallbackHost(hostname) || isFirebaseHostingHost(hostname)) {
