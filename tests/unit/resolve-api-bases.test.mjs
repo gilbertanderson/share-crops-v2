@@ -41,12 +41,18 @@ describe('resolveApiBasesForHost', () => {
     ]);
   });
 
-  it('on localhost tries same-origin, configured fallback, then Supabase Edge', () => {
+  it('on localhost without configured fallback stays same-origin only', () => {
+    const bases = resolveApiBasesForHost('localhost');
+    assert.deepEqual(bases, [
+      SAME_ORIGIN_API_BASE,
+    ]);
+  });
+
+  it('on localhost with configured fallback tries same-origin, then configured fallback only', () => {
     const bases = resolveApiBasesForHost('localhost', 'https://fallback.test/api/make-server-dd877831');
     assert.deepEqual(bases, [
       SAME_ORIGIN_API_BASE,
       'https://fallback.test/api/make-server-dd877831',
-      SUPABASE_EDGE_API_BASE,
     ]);
   });
 
