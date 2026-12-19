@@ -19,6 +19,7 @@ const FIREBASE_KEYS = [
   'VITE_FIREBASE_MESSAGING_SENDER_ID',
   'VITE_FIREBASE_APP_ID',
 ];
+const FIREBASE_B64_KEYS = FIREBASE_KEYS.map((key) => `${key}_B64`);
 
 const FIREBASE_ENV = {
   VITE_FIREBASE_API_KEY: 'render-test-api-key',
@@ -77,6 +78,7 @@ function cleanEnv(extraEnv = {}) {
   const env = { ...process.env, ...extraEnv };
   for (const key of [
     ...FIREBASE_KEYS,
+    ...FIREBASE_B64_KEYS,
     'CI',
     'NETLIFY',
     'NETLIFY_INJECT_FIREBASE',
@@ -146,6 +148,21 @@ describe('generate-sw.mjs', () => {
     assertServiceWorkersContain(PROD_FILE_ENV);
     assert.doesNotMatch(readFileSync(SW, 'utf8'), /local-file-api-key/);
     assert.doesNotMatch(readFileSync(FCM_SW, 'utf8'), /local-file-api-key/);
+  });
+
+  it('accepts production Firebase web config supplied through *_B64 env vars', () => {
+    rmSync(ENV_LOCAL, { force: true });
+
+    const encodedEnv = Object.fromEntries(
+      Object.entries(FIREBASE_ENV).map(([key, value]) => [
+        `${key}_B64`,
+        Buffer.from(value).toString('base64'),
+      ]),
+    );
+    const result = runGenerate({ CI: 'true', ...encodedEnv });
+
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assertServiceWorkersContain(FIREBASE_ENV);
   });
 
   it('keeps Netlify placeholder generation isolated from production config requirements', () => {
