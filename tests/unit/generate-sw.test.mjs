@@ -75,6 +75,15 @@ function runGenerate(overrides = {}) {
   });
 }
 
+function b64Env(env) {
+  return Object.fromEntries(
+    FIREBASE_KEYS.map((key) => [
+      `${key}_B64`,
+      Buffer.from(env[key], 'utf8').toString('base64'),
+    ]),
+  );
+}
+
 describe('generate-sw.mjs', () => {
   beforeEach(() => {
     backups = new Map(
@@ -116,6 +125,15 @@ describe('generate-sw.mjs', () => {
     const generated = readOutputs();
     assert.match(generated, /"apiKey": "test-api-key"/);
     assert.doesNotMatch(generated, /local-api-key/);
+  });
+
+  it('accepts Firebase env values supplied via *_B64 vars', () => {
+    const result = runGenerate({ VERCEL: '1', ...b64Env(FIREBASE_ENV) });
+
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const generated = readOutputs();
+    assert.match(generated, /"apiKey": "test-api-key"/);
+    assert.match(generated, /"appId": "1:764953465643:web:9433426e334aed02a4eb6e"/);
   });
 
   it('fails production builds instead of falling back to local dev config', () => {
